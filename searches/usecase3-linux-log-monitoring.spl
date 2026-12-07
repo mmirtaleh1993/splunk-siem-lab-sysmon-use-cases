@@ -1,0 +1,5 @@
+``` Use case 3a: confirm Linux /var/log data is arriving - event count per host and log source ```
+index=<LINUX_INDEX> (source="/var/log/*" OR sourcetype=syslog)
+| stats count as events latest(_time) as last_event by host source
+| convert ctime(last_event)
+| sort - events
