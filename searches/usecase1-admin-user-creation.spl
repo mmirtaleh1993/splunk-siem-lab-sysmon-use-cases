@@ -1,13 +1,19 @@
-index=<WINDOWS_INDEX> sourcetype=<WINDOWS_SECURITY_SOURCETYPE> (EventCode=4720 OR EventCode=4732)
-| eval action=case(EventCode=4720,"User Created", EventCode=4732,"Added to Local Group", true(),"Other")
+``` Use case 1: new user account created and/or added to a privileged group ```
+``` 4720 = user account created | 4732 = added to local group | 4728 = added to global group | 4756 = added to universal group ```
+index=<WINDOWS_INDEX> sourcetype=<WINDOWS_SECURITY_SOURCETYPE> (EventCode=4720 OR EventCode=4732 OR EventCode=4728 OR EventCode=4756)
+| eval action=case(EventCode=4720, "User Created", EventCode IN (4732, 4728, 4756), "Added to Group", true(), "Other")
+| eval target_user=coalesce(Target_Account_Name, Member_Account_Name, Account_Name)
+| eval privileged_group=if(match(Group_Name, "(?i)^(Administrators|Domain Admins|Enterprise Admins|Schema Admins)$"), 1, 0)
+| where EventCode=4720 OR privileged_group=1
 | stats
     earliest(_time) as first_seen
     latest(_time) as last_seen
     values(action) as actions
-    values(Target_Account_Name) as target_user
-    values(Subject_Account_Name) as actor_user
     values(Group_Name) as groups
+    values(Subject_Account_Name) as actor_user
+    max(privileged_group) as privileged
     count as events
-  by host
-| eval severity=case(match(mvjoin(groups,";"),"Administrators|Domain Admins|Enterprise Admins"),"High", true(),"Medium")
+  by host target_user
+| eval severity=if(privileged=1, "High", "Medium")
+| convert ctime(first_seen) ctime(last_seen)
 | sort - last_seen
